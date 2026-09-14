@@ -1,0 +1,3 @@
+#!/bin/bash
+# Kisayol: ./sample "https://youtu.be/..." --mode transient
+exec python3 "$(dirname "$0")/sampler.py" "$@"

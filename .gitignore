@@ -1,0 +1,33 @@
+# --- macOS ---
+.DS_Store
+._*
+
+# --- secrets: never commit ---
+.env
+.env.local
+.env.*.local
+*-service-account*.json
+*.pem
+*.key
+
+# --- dependencies / build output ---
+node_modules/
+dist/
+build/
+.vite/
+
+# --- python ---
+__pycache__/
+*.py[cod]
+venv/
+.venv/
+*.egg-info/
+.pytest_cache/
+
+# --- logs / runtime ---
+*.log
+*.pid
+
+# --- project specific ---
+_ledger/
+sample/

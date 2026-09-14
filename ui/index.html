@@ -1,0 +1,461 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SubverseLab Sampler</title>
+<style>
+  :root{
+    --bg:#14171a; --panel:#1c2126; --line:#2b3238; --text:#e8e6df; --dim:#8d9aa3;
+    --accent:#7fd18a; --accent-dim:#3f6b48; --warn:#e0a34a; --err:#e06c5c;
+    --wave:#9fb0bb; --region:rgba(127,209,138,.16); --region-line:#7fd18a;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);
+       font:13px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text",Menlo,monospace}
+  header{display:flex;gap:8px;align-items:center;padding:10px 14px;
+         border-bottom:1px solid var(--line);background:var(--panel);flex-wrap:wrap}
+  h1{font-size:13px;margin:0 12px 0 0;letter-spacing:.08em;text-transform:uppercase;color:var(--accent)}
+  input,select,button{background:#11151a;color:var(--text);border:1px solid var(--line);
+        border-radius:5px;padding:6px 8px;font:inherit}
+  input:focus,select:focus{outline:1px solid var(--accent-dim)}
+  button{cursor:pointer;background:#232a31}
+  button:hover:not(:disabled){border-color:var(--accent-dim)}
+  button.primary{background:var(--accent-dim);border-color:var(--accent);color:#eafbec}
+  button:disabled{opacity:.4;cursor:default}
+  .grow{flex:1;min-width:220px}
+  main{padding:12px 14px 40px}
+  .strip{display:flex;gap:18px;flex-wrap:wrap;color:var(--dim);padding:8px 2px}
+  .strip b{color:var(--text);font-weight:600}
+  canvas{display:block;width:100%;border:1px solid var(--line);border-radius:6px;background:#0f1316}
+  #overview{height:56px;margin-bottom:6px;cursor:pointer}
+  #wave{height:280px;cursor:crosshair;touch-action:none}
+  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 0}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:10px 12px;margin-top:10px}
+  .panel h2{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);margin:0 0 8px}
+  label{color:var(--dim);display:inline-flex;gap:6px;align-items:center}
+  label input,label select{width:88px}
+  label input[type=checkbox]{width:auto}
+  #status{padding:6px 2px;min-height:20px}
+  .ok{color:var(--accent)} .err{color:var(--err)} .busy{color:var(--warn)}
+  kbd{background:#11151a;border:1px solid var(--line);border-radius:3px;padding:1px 5px;color:var(--dim)}
+  .hint{color:var(--dim);font-size:12px;margin-top:6px}
+  .hidden{display:none}
+</style>
+</head>
+<body>
+<header>
+  <h1>Sampler</h1>
+  <input id="source" class="grow" placeholder="YouTube linki veya yerel dosya yolu">
+  <label>başlangıç <input id="from" placeholder="1:12" style="width:70px"></label>
+  <label>bitiş <input id="to" placeholder="1:44" style="width:70px"></label>
+  <button id="load" class="primary">Yükle</button>
+</header>
+
+<main>
+  <div id="status">Bir link veya dosya yolu ver, <kbd>Yükle</kbd>'ye bas.</div>
+
+  <div id="app" class="hidden">
+    <div class="strip">
+      <span id="i-title"></span>
+      <span>süre <b id="i-dur"></b></span>
+      <span>bpm <b id="i-bpm"></b></span>
+      <span>transient <b id="i-onsets"></b></span>
+      <span>tepe <b id="i-peak"></b></span>
+    </div>
+
+    <canvas id="overview"></canvas>
+    <canvas id="wave"></canvas>
+
+    <div class="row">
+      <button id="play">▶︎ Çal</button>
+      <button id="stop">■ Dur</button>
+      <span id="time" style="color:var(--dim)">0:00.00 / 0:00.00</span>
+      <span style="flex:1"></span>
+      <button id="zoomOut">−</button>
+      <button id="zoomIn">+</button>
+      <button id="zoomFit">tümü</button>
+      <label><input type="checkbox" id="showBeats"> beat grid</label>
+      <label><input type="checkbox" id="showOnsets" checked> transient</label>
+    </div>
+
+    <div class="panel">
+      <h2>Dilimleme</h2>
+      <div class="row">
+        <label>mod
+          <select id="mode">
+            <option value="transient">transient</option>
+            <option value="bars">bars</option>
+            <option value="fixed">fixed</option>
+            <option value="silence">silence</option>
+          </select>
+        </label>
+        <label class="p-transient p-silence">min sn <input id="min_len" type="number" step="0.01" value="0.08"></label>
+        <label class="p-transient">maks sn <input id="max_len" type="number" step="0.1" placeholder="—"></label>
+        <label class="p-transient">kuyruk <input id="tail" type="number" step="0.01" value="0"></label>
+        <label class="p-bars">bar <input id="bars" type="number" step="1" value="2"></label>
+        <label class="p-bars">ölçü <input id="beats_per_bar" type="number" step="1" value="4"></label>
+        <label class="p-bars">bpm <input id="bpm" type="number" step="0.01" placeholder="tespit"></label>
+        <label class="p-fixed">sn <input id="seconds" type="number" step="0.1" value="2"></label>
+        <button id="chop" class="primary">Dilimleri üret</button>
+        <button id="chopWindow">Sadece görünen aralık</button>
+        <button id="clear">Temizle</button>
+      </div>
+      <div class="hint">
+        Boş alana <b>sürükle</b> = yeni dilim · dilimi <b>sürükle</b> = taşı · <b>kenarından</b> sürükle = uzat/kısalt ·
+        <kbd>alt</kbd>+tık = sil · tık = seç & çal · <kbd>boşluk</kbd> = çal/dur · tekerlek = yakınlaş
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Dışa aktar — <span id="count">0</span> dilim</h2>
+      <div class="row">
+        <label class="grow">paket adı <input id="name" class="grow" placeholder="video başlığı"></label>
+        <label>alt klasör <input id="folder" value="manual" style="width:110px"></label>
+      </div>
+      <div class="row">
+        <label class="grow">hedef klasör <input id="out" class="grow" placeholder="04_Sample_Packs"></label>
+      </div>
+      <div class="row">
+        <label>fade ms <input id="fade" type="number" step="1" value="5"></label>
+        <label><input type="checkbox" id="doNorm"> normalize</label>
+        <label>hedef dBFS <input id="norm" type="number" step="0.1" value="-1"></label>
+        <label>bit <select id="bit"><option>24</option><option>16</option><option>32</option></select></label>
+        <label><input type="checkbox" id="withSource" checked> _source.wav</label>
+        <button id="export" class="primary">Dışa aktar</button>
+      </div>
+      <div class="hint" id="outPath"></div>
+    </div>
+  </div>
+</main>
+
+<audio id="audio" preload="auto"></audio>
+
+<script>
+const $ = id => document.getElementById(id);
+const state = {
+  id:null, duration:0, view:[0,1], regions:[], onsets:[], beats:[],
+  peaks:null, peaksView:null, selected:-1, drag:null, playStop:null, defaults:null
+};
+
+const fmt = t => {
+  if (!isFinite(t)) t = 0;
+  const m = Math.floor(t/60), s = t-m*60;
+  return `${m}:${s.toFixed(2).padStart(5,'0')}`;
+};
+function status(msg, cls=''){ const el=$('status'); el.textContent=msg; el.className=cls; }
+
+async function api(path, opts){
+  const res = await fetch(path, opts);
+  const data = await res.json().catch(()=>({error:'yanıt okunamadı'}));
+  if(!res.ok) throw new Error(data.error || res.statusText);
+  return data;
+}
+const post = (path, body) => api(path, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+
+/* ---------- canvas ---------- */
+function sizeCanvas(cv){
+  const dpr = window.devicePixelRatio || 1;
+  const r = cv.getBoundingClientRect();
+  cv.width = Math.max(1, Math.round(r.width*dpr));
+  cv.height = Math.max(1, Math.round(r.height*dpr));
+  const ctx = cv.getContext('2d');
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  return {ctx, w:r.width, h:r.height};
+}
+const t2x = (t, w) => (t - state.view[0]) / (state.view[1]-state.view[0]) * w;
+const x2t = (x, w) => state.view[0] + x / w * (state.view[1]-state.view[0]);
+
+function drawEnvelope(ctx, peaks, w, h, color){
+  if(!peaks || !peaks.max.length) return;
+  const mid = h/2, n = peaks.max.length;
+  ctx.fillStyle = color;
+  for(let i=0;i<n;i++){
+    const x = i/n*w, bw = Math.max(1, w/n);
+    const top = mid - peaks.max[i]*mid*0.94;
+    const bot = mid - peaks.min[i]*mid*0.94;
+    ctx.fillRect(x, top, bw, Math.max(1, bot-top));
+  }
+}
+
+function drawWave(){
+  const cv = $('wave'); const {ctx,w,h} = sizeCanvas(cv);
+  ctx.clearRect(0,0,w,h);
+  ctx.fillStyle='#0f1316'; ctx.fillRect(0,0,w,h);
+  ctx.strokeStyle='#1e252b'; ctx.beginPath(); ctx.moveTo(0,h/2); ctx.lineTo(w,h/2); ctx.stroke();
+  drawEnvelope(ctx, state.peaksView, w, h, 'var' in ctx ? '#9fb0bb' : '#9fb0bb');
+
+  const [v0,v1] = state.view;
+  if($('showBeats').checked){
+    ctx.strokeStyle='rgba(224,163,74,.35)';
+    for(const b of state.beats){ if(b<v0||b>v1) continue;
+      const x=t2x(b,w); ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,h); ctx.stroke(); }
+  }
+  if($('showOnsets').checked){
+    ctx.strokeStyle='rgba(159,176,187,.45)';
+    for(const o of state.onsets){ if(o<v0||o>v1) continue;
+      const x=t2x(o,w); ctx.beginPath(); ctx.moveTo(x,h-14); ctx.lineTo(x,h); ctx.stroke(); }
+  }
+
+  state.regions.forEach((r,i)=>{
+    if(r.end<v0 || r.start>v1) return;
+    const x0=t2x(r.start,w), x1=t2x(r.end,w);
+    const sel = i===state.selected;
+    ctx.fillStyle = sel ? 'rgba(127,209,138,.28)' : 'rgba(127,209,138,.14)';
+    ctx.fillRect(x0,0,Math.max(1,x1-x0),h);
+    ctx.strokeStyle = sel ? '#bdf0c5' : '#7fd18a';
+    ctx.lineWidth = sel ? 2 : 1;
+    ctx.beginPath(); ctx.moveTo(x0,0); ctx.lineTo(x0,h); ctx.moveTo(x1,0); ctx.lineTo(x1,h); ctx.stroke();
+    ctx.lineWidth = 1;
+    if(x1-x0 > 22){
+      ctx.fillStyle = sel ? '#eafbec' : '#7fd18a';
+      ctx.font='10px Menlo,monospace';
+      ctx.fillText(String(i+1).padStart(3,'0'), x0+4, 12);
+    }
+  });
+
+  const audio = $('audio');
+  if(audio.src && audio.currentTime>=v0 && audio.currentTime<=v1){
+    const x=t2x(audio.currentTime,w);
+    ctx.strokeStyle='#e8e6df'; ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,h); ctx.stroke();
+  }
+  $('count').textContent = state.regions.length;
+}
+
+function drawOverview(){
+  const cv=$('overview'); const {ctx,w,h}=sizeCanvas(cv);
+  ctx.clearRect(0,0,w,h); ctx.fillStyle='#0f1316'; ctx.fillRect(0,0,w,h);
+  drawEnvelope(ctx, state.peaks, w, h, '#5d6d78');
+  const [v0,v1]=state.view;
+  ctx.fillStyle='rgba(127,209,138,.14)';
+  ctx.fillRect(v0/state.duration*w, 0, Math.max(2,(v1-v0)/state.duration*w), h);
+  ctx.strokeStyle='#7fd18a';
+  ctx.strokeRect(v0/state.duration*w, .5, Math.max(2,(v1-v0)/state.duration*w), h-1);
+}
+
+let peakTimer=null;
+function refreshPeaks(){
+  clearTimeout(peakTimer);
+  peakTimer = setTimeout(async ()=>{
+    const w = Math.round($('wave').getBoundingClientRect().width);
+    try{
+      state.peaksView = await api(`/api/peaks?id=${state.id}&start=${state.view[0]}&end=${state.view[1]}&buckets=${w*2}`);
+      drawWave();
+    }catch(e){ status(e.message,'err'); }
+  }, 40);
+}
+function setView(a,b){
+  const min = 0.02;
+  let lo=Math.max(0,a), hi=Math.min(state.duration,b);
+  if(hi-lo < min){ const c=(lo+hi)/2; lo=Math.max(0,c-min/2); hi=Math.min(state.duration,lo+min); }
+  state.view=[lo,hi]; drawOverview(); refreshPeaks(); drawWave();
+}
+
+/* ---------- interaction ---------- */
+const EDGE_PX = 6;
+function hitTest(t, w){
+  for(let i=state.regions.length-1;i>=0;i--){
+    const r=state.regions[i], x0=t2x(r.start,w), x1=t2x(r.end,w), x=t2x(t,w);
+    if(Math.abs(x-x0)<=EDGE_PX) return {i, part:'start'};
+    if(Math.abs(x-x1)<=EDGE_PX) return {i, part:'end'};
+    if(x>x0 && x<x1) return {i, part:'body'};
+  }
+  return null;
+}
+function playRegion(r){
+  const audio=$('audio');
+  audio.currentTime = r.start; audio.play();
+  state.playStop = r.end;
+}
+
+$('wave').addEventListener('pointerdown', ev=>{
+  const cv=$('wave'), rect=cv.getBoundingClientRect(), w=rect.width;
+  const t = x2t(ev.clientX-rect.left, w);
+  const hit = hitTest(t, w);
+  if(ev.altKey && hit){ state.regions.splice(hit.i,1); state.selected=-1; drawWave(); return; }
+  cv.setPointerCapture(ev.pointerId);
+  if(hit){
+    state.selected = hit.i;
+    state.drag = {kind:hit.part, i:hit.i, t0:t, orig:{...state.regions[hit.i]}, moved:false};
+    // Bitisik dilimlerde ortak sinir tek bir bolme noktasidir: iki tarafi
+    // birlikte tasi. shift ile bagi kir (arada bosluk birak).
+    if(!ev.shiftKey && (hit.part==='start' || hit.part==='end')){
+      const edge = hit.part==='start' ? state.regions[hit.i].start : state.regions[hit.i].end;
+      const link = state.regions.findIndex((r,j)=> j!==hit.i &&
+        Math.abs((hit.part==='start' ? r.end : r.start) - edge) < 0.002);
+      if(link >= 0){
+        state.drag.link = {i:link, part: hit.part==='start' ? 'end' : 'start',
+                           orig:{...state.regions[link]}};
+      }
+    }
+  }else{
+    state.regions.push({start:t, end:t});
+    state.selected = state.regions.length-1;
+    state.drag = {kind:'new', i:state.selected, t0:t, moved:false};
+  }
+  drawWave();
+});
+$('wave').addEventListener('pointermove', ev=>{
+  const rect=$('wave').getBoundingClientRect(), w=rect.width;
+  const t=x2t(ev.clientX-rect.left,w);
+  if(!state.drag){
+    const hit=hitTest(t,w);
+    $('wave').style.cursor = hit ? (hit.part==='body'?'grab':'ew-resize') : 'crosshair';
+    return;
+  }
+  const d=state.drag, r=state.regions[d.i];
+  d.moved = d.moved || Math.abs(t2x(t,w)-t2x(d.t0,w))>2;
+  if(d.kind==='new'){ r.start=Math.min(d.t0,t); r.end=Math.max(d.t0,t); }
+  else if(d.kind==='start'){
+    r.start=Math.min(t, r.end-0.005);
+    if(d.link) state.regions[d.link.i].end = Math.max(r.start, state.regions[d.link.i].start+0.005);
+  }
+  else if(d.kind==='end'){
+    r.end=Math.max(t, r.start+0.005);
+    if(d.link) state.regions[d.link.i].start = Math.min(r.end, state.regions[d.link.i].end-0.005);
+  }
+  else { const shift=t-d.t0; r.start=d.orig.start+shift; r.end=d.orig.end+shift; }
+  r.start=Math.max(0,r.start); r.end=Math.min(state.duration,r.end);
+  drawWave();
+});
+$('wave').addEventListener('pointerup', ev=>{
+  const d=state.drag; state.drag=null;
+  if(!d) return;
+  const r=state.regions[d.i];
+  if(d.kind==='new' && (!d.moved || r.end-r.start<0.01)){
+    state.regions.splice(d.i,1); state.selected=-1;
+    const rect=$('wave').getBoundingClientRect();
+    $('audio').currentTime = x2t(ev.clientX-rect.left, rect.width);
+    state.playStop=null;
+  } else if(d.kind==='body' && !d.moved){
+    playRegion(r);
+  }
+  state.regions.sort((a,b)=>a.start-b.start);
+  drawWave();
+});
+$('wave').addEventListener('wheel', ev=>{
+  ev.preventDefault();
+  const rect=$('wave').getBoundingClientRect(), w=rect.width;
+  const t=x2t(ev.clientX-rect.left,w);
+  if(ev.shiftKey){
+    const span=state.view[1]-state.view[0], step=span*0.15*Math.sign(ev.deltaY||ev.deltaX);
+    setView(state.view[0]+step, state.view[1]+step);
+  }else{
+    const factor = ev.deltaY>0 ? 1.25 : 0.8;
+    setView(t-(t-state.view[0])*factor, t+(state.view[1]-t)*factor);
+  }
+},{passive:false});
+$('overview').addEventListener('pointerdown', ev=>{
+  const rect=$('overview').getBoundingClientRect();
+  const t=(ev.clientX-rect.left)/rect.width*state.duration;
+  const span=state.view[1]-state.view[0];
+  setView(t-span/2, t+span/2);
+});
+
+$('zoomIn').onclick = ()=>{const c=(state.view[0]+state.view[1])/2, s=(state.view[1]-state.view[0])*0.4; setView(c-s,c+s);};
+$('zoomOut').onclick= ()=>{const c=(state.view[0]+state.view[1])/2, s=(state.view[1]-state.view[0])*0.625; setView(c-s,c+s);};
+$('zoomFit').onclick= ()=>setView(0,state.duration);
+$('showBeats').onchange = drawWave;
+$('showOnsets').onchange = drawWave;
+
+/* ---------- transport ---------- */
+const audio=$('audio');
+$('play').onclick = ()=>{ state.playStop=null; audio.paused ? audio.play() : audio.pause(); };
+$('stop').onclick = ()=>{ audio.pause(); audio.currentTime=state.view[0]; state.playStop=null; };
+audio.addEventListener('play', ()=>$('play').textContent='❚❚ Dur');
+audio.addEventListener('pause',()=>$('play').textContent='▶︎ Çal');
+document.addEventListener('keydown', ev=>{
+  if(ev.code==='Space' && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)){
+    ev.preventDefault(); $('play').click();
+  }
+});
+function tick(){
+  if(state.playStop!=null && audio.currentTime>=state.playStop){ audio.pause(); state.playStop=null; }
+  $('time').textContent = `${fmt(audio.currentTime||0)} / ${fmt(state.duration)}`;
+  if(!audio.paused) drawWave();
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+
+/* ---------- actions ---------- */
+function syncModeParams(){
+  const mode=$('mode').value;
+  document.querySelectorAll('[class*="p-"]').forEach(el=>{
+    if(!/\bp-(transient|bars|fixed|silence)\b/.test(el.className)) return;
+    el.style.display = el.classList.contains('p-'+mode) ? '' : 'none';
+  });
+}
+$('mode').onchange = syncModeParams;
+
+$('load').onclick = async ()=>{
+  const source=$('source').value.trim();
+  if(!source) return status('kaynak boş','err');
+  $('load').disabled=true;
+  status('indiriliyor ve analiz ediliyor… (uzun video ise biraz sürer)','busy');
+  try{
+    const data = await post('/api/load', {source, from:$('from').value, to:$('to').value});
+    state.id=data.id; state.duration=data.duration;
+    state.onsets=data.onsets; state.beats=data.beats;
+    state.regions=[]; state.selected=-1;
+    $('app').classList.remove('hidden');
+    $('i-title').innerHTML='<b>'+(data.meta.title||'—')+'</b>';
+    $('i-dur').textContent=fmt(data.duration);
+    $('i-bpm').textContent=data.bpm.toFixed(1);
+    $('i-onsets').textContent=data.onset_count;
+    $('i-peak').textContent=data.peak_dbfs.toFixed(1)+' dB';
+    if(!$('name').value) $('name').placeholder=data.meta.title||'sample';
+    audio.src=`/api/audio?id=${state.id}`;
+    state.peaks = await api(`/api/peaks?id=${state.id}&start=0&buckets=3000`);
+    setView(0, state.duration);
+    status(`yüklendi — ${data.meta.title||source} · bpm tespiti tahmindir, bars modunda gerekirse elle ver`,'ok');
+  }catch(e){ status('hata: '+e.message,'err'); }
+  finally{ $('load').disabled=false; }
+};
+
+async function runChop(windowOnly){
+  if(!state.id) return;
+  status('dilimleniyor…','busy');
+  try{
+    const body = {
+      id:state.id, mode:$('mode').value,
+      min_len:$('min_len').value, max_len:$('max_len').value||null, tail:$('tail').value,
+      bars:$('bars').value, beats_per_bar:$('beats_per_bar').value, seconds:$('seconds').value,
+      bpm:$('bpm').value||null,
+    };
+    if(windowOnly) body.window = state.view;
+    const data = await post('/api/chop', body);
+    state.regions = data.regions.map(r=>({start:r.start, end:r.end}));
+    state.beats = data.beats; state.selected=-1;
+    $('folder').value = data.mode;
+    $('i-bpm').textContent = data.bpm.toFixed(1) + ($('bpm').value ? ' (elle)' : '');
+    drawWave();
+    status(`${state.regions.length} dilim üretildi — elle düzeltip dışa aktarabilirsin`,'ok');
+  }catch(e){ status('hata: '+e.message,'err'); }
+}
+$('chop').onclick = ()=>runChop(false);
+$('chopWindow').onclick = ()=>runChop(true);
+$('clear').onclick = ()=>{ state.regions=[]; state.selected=-1; drawWave(); };
+
+$('export').onclick = async ()=>{
+  if(!state.id || !state.regions.length) return status('önce dilim üret','err');
+  $('export').disabled=true; status('yazılıyor…','busy');
+  try{
+    const data = await post('/api/export', {
+      id:state.id, name:$('name').value.trim()||null, mode:$('folder').value.trim()||'manual',
+      out:$('out').value.trim()||null,
+      regions:state.regions, fade:$('fade').value,
+      normalize_dbfs: $('doNorm').checked ? $('norm').value : null,
+      bit_depth:$('bit').value, include_source:$('withSource').checked,
+    });
+    status(`${data.written} dilim yazıldı → ${data.pack_dir}`,'ok');
+    $('outPath').textContent = data.pack_dir + (data.skipped_silent ? `  (${data.skipped_silent} sessiz dilim atlandı)` : '');
+  }catch(e){ status('hata: '+e.message,'err'); }
+  finally{ $('export').disabled=false; }
+};
+
+window.addEventListener('resize', ()=>{ if(state.id){ drawOverview(); refreshPeaks(); drawWave(); } });
+api('/api/defaults').then(d=>{ state.defaults=d; $('out').placeholder=d.out; $('outPath').textContent=d.out; }).catch(()=>{});
+syncModeParams();
+</script>
+</body>
+</html>
