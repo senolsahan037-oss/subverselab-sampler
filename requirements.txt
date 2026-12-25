@@ -1,0 +1,5 @@
+numpy>=1.26
+scipy>=1.11
+librosa>=0.10.1
+soundfile>=0.12
+yt-dlp>=2026.8.19

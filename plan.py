@@ -22,12 +22,11 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from engine import analyze as analyze_mod
 from engine import fetch
+from engine import paths
 from engine import score as score_mod
 from engine import write as write_mod
 
-DEFAULT_OUT = os.path.abspath(
-    os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "04_Sample_Packs")
-)
+DEFAULT_OUT = paths.packs_dir()
 
 WEIGHTS = {
     "warp":    {"_level": 1.0, "_flat": 1.5, "_harm": 1.5, "_grid": 1.0},

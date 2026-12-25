@@ -1,3 +1,6 @@
 #!/bin/bash
 # Kisayol: ./sample "https://youtu.be/..." --mode transient
-exec python3 "$(dirname "$0")/sampler.py" "$@"
+here="$(cd "$(dirname "$0")" && pwd)"
+python="$here/.venv/bin/python"
+[ -x "$python" ] || python=python3
+exec "$python" "$here/sampler.py" "$@"

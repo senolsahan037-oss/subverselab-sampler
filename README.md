@@ -7,11 +7,23 @@ plus a `manifest.json` according to the chosen chop mode.
 Two interfaces, both driving the same engine (`engine/`):
 a **CLI** (`sampler.py`) and a **waveform UI** (`ui/server.py`).
 
+## Install
+
+Everything the sampler needs is in this repository. It wants Python 3.10 or
+newer and `ffmpeg` (`brew install ffmpeg`).
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+`./sample` uses `.venv` by itself. For the `python3 ...` commands below, activate
+the environment first.
+
 ## Usage
 
 ```bash
-cd ~/Desktop/SubverseLab-Launchpad/01_AI_Tools/subverselab-sampler
-
 # simplest form: transient (hit) slices
 ./sample "https://www.youtube.com/watch?v=..."
 
@@ -25,10 +37,12 @@ cd ~/Desktop/SubverseLab-Launchpad/01_AI_Tools/subverselab-sampler
 ./sample ~/Desktop/recording.wav --mode transient --normalize
 ```
 
-Output goes by default to `04_Sample_Packs/<video-title>_<video-id>/`.
+Output goes to `output/packs/<video-title>_<video-id>/`. Set `SAMPLER_PACKS_DIR`
+or pass `--out` to put it elsewhere. If a `04_Sample_Packs` folder exists two
+levels above this repository, that is used instead.
 
 ```
-04_Sample_Packs/nina-simone-sinnerman_abc123/
+output/packs/nina-simone-sinnerman_abc123/
   _source.wav          <- trimmed, decoded full source (44.1k stereo)
   manifest.json        <- analysis + each slice's time, length and peak
   transient/001_transient_0m01.93s.wav
@@ -271,16 +285,47 @@ Example output (Müslüm Gürses – Bir Bilebilsen, assuming 103 BPM):
 - Slices below `-60 dBFS` are not written and are counted in `manifest.json` as
   `skipped_silent`. Slice numbers can therefore have gaps, so that the numbering
   stays aligned with the timeline.
-- `engine/compat.py` applies a shim: the installed librosa 0.10.1 calls
-  `scipy.signal.hann`, which newer scipy moved to `scipy.signal.windows`. Because
-  the other tools on this machine depend on the same versions, librosa was not
-  upgraded and the shim was preferred.
+- `engine/compat.py` applies a shim: librosa 0.10.1 calls
+  `scipy.signal.hann`, which newer scipy moved to `scipy.signal.windows`.
+  Newer librosa versions do not need it and are unaffected.
 
-## Requirements
+## Measuring and chopping by technique
 
-All installed and verified on this machine: `yt-dlp` (>= 2026.08.19 — older
-versions get 403 from YouTube), `ffmpeg`, `python3` + `librosa`, `soundfile`,
-`numpy`, `scipy`.
+Two more command-line tools share the repository:
+
+```bash
+python3 -m samplereader read recording.wav        # tempo, key, level, brightness
+python3 -m samplechopper chop /path/to/recordings # ten chop techniques, with a ledger
+python3 -m samplechopper techniques               # list them
+```
+
+`samplechopper` writes to `output/ChopLab Project`, or to
+`SAMPLER_CHOP_PROJECT` / `--project`. If a `07_Projects` folder exists two levels
+above this repository, its `ChopLab Project` is used instead.
+
+## Device fixtures (Ableton bench only)
+
+Techniques in `agent.py` that place Live devices, and the bench on a template
+with no clip in it, read XML taken from Live and from your own projects. That
+material is not published, so `engine/fixtures/` is git-ignored. If you already
+have a `fixtures` folder from an earlier copy of the engine, copy it to
+`engine/fixtures/`. Otherwise `python3 -m engine.harvest` builds the device files
+from the sources listed in `engine/harvest.py`. Slicing, planning, the waveform
+UI, `samplereader` and `samplechopper` do not need any of this.
+
+## Tests
+
+```bash
+pip install pytest
+python3 -m pytest tests -q
+```
+
+They use synthesised audio and never open Live or download anything.
+
+The first run after installing takes longer, because librosa compiles and caches
+its routines. Let one command finish before starting several at once: compiling
+in parallel can corrupt that cache and crash later runs. If that happens, delete
+and recreate `.venv`.
 
 ## Layout
 
@@ -289,7 +334,8 @@ sampler.py        CLI (slicing)
 plan.py           scored proposal table
 bench.py          the project-writing bench + learning diff
 sample            CLI shortcut
-engine/           shared engine
+engine/           the engine
+  paths.py        default output folders
   fetch.py        yt-dlp + ffmpeg -> 44.1k stereo WAV
   analyze.py      tempo, transients, silence + --bpm override
   chop.py         four modes -> slice boundaries
@@ -297,6 +343,11 @@ engine/           shared engine
   peaks.py        min/max envelope for the waveform (optional window)
   score.py        warp/one-shot/drum candidate scoring
   compat.py       librosa/scipy shim
+  alsguard.py     checks a set before it is written
+  harvest.py      builds the device fixtures
+  kiyma.py, arpslice.py   technique generators
+samplereader/     measures the audio itself
+samplechopper/    ten chop techniques + ledger
 ui/
   server.py       stdlib HTTP server (no extra dependencies)
   index.html      single-file UI (no external JS libraries)
