@@ -31,3 +31,6 @@ venv/
 # --- project specific ---
 _ledger/
 sample/
+output/
+# Taken from Live and from personal projects: generated locally, never published.
+engine/fixtures/

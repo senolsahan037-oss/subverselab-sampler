@@ -27,10 +27,11 @@ sys.path.insert(0, ROOT)
 from engine import analyze as analyze_mod
 from engine import chop as chop_mod
 from engine import fetch
+from engine import paths as paths_mod
 from engine import peaks as peaks_mod
 from engine import write as write_mod
 
-DEFAULT_OUT = os.path.abspath(os.path.join(ROOT, "..", "..", "04_Sample_Packs"))
+DEFAULT_OUT = paths_mod.packs_dir()
 HOST, PORT = "127.0.0.1", 8787
 MAX_BODY = 1 << 20
 

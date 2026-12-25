@@ -23,11 +23,10 @@ from engine import analyze as analyze_mod
 from engine import chop as chop_mod
 from engine import compat
 from engine import fetch
+from engine import paths
 from engine import write as write_mod
 
-DEFAULT_OUT = os.path.abspath(
-    os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "04_Sample_Packs")
-)
+DEFAULT_OUT = paths.packs_dir()
 
 
 def build_parser():
