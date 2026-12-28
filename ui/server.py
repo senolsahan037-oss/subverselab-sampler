@@ -30,7 +30,7 @@ from engine import fetch
 from engine import peaks as peaks_mod
 from engine import write as write_mod
 
-DEFAULT_OUT = os.path.abspath(os.path.join(ROOT, "..", "..", "04_Sample_Packs"))
+DEFAULT_OUT = os.path.abspath(os.path.join(ROOT, "..", "..", "03_Sample_Packs"))
 HOST, PORT = "127.0.0.1", 8787
 MAX_BODY = 1 << 20
 

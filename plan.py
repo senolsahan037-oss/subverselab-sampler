@@ -26,7 +26,7 @@ from engine import score as score_mod
 from engine import write as write_mod
 
 DEFAULT_OUT = os.path.abspath(
-    os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "04_Sample_Packs")
+    os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "03_Sample_Packs")
 )
 
 WEIGHTS = {

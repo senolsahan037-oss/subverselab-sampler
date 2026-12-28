@@ -10,7 +10,7 @@ a **CLI** (`sampler.py`) and a **waveform UI** (`ui/server.py`).
 ## Usage
 
 ```bash
-cd ~/Desktop/SubverseLab-Launchpad/01_AI_Tools/subverselab-sampler
+cd ~/Desktop/SubverseLab-Launchpad/01_Products/subverselab-sampler
 
 # simplest form: transient (hit) slices
 ./sample "https://www.youtube.com/watch?v=..."
@@ -25,10 +25,10 @@ cd ~/Desktop/SubverseLab-Launchpad/01_AI_Tools/subverselab-sampler
 ./sample ~/Desktop/recording.wav --mode transient --normalize
 ```
 
-Output goes by default to `04_Sample_Packs/<video-title>_<video-id>/`.
+Output goes by default to `03_Sample_Packs/<video-title>_<video-id>/`.
 
 ```
-04_Sample_Packs/nina-simone-sinnerman_abc123/
+03_Sample_Packs/nina-simone-sinnerman_abc123/
   _source.wav          <- trimmed, decoded full source (44.1k stereo)
   manifest.json        <- analysis + each slice's time, length and peak
   transient/001_transient_0m01.93s.wav

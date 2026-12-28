@@ -411,8 +411,11 @@ def repoint(clip, audio_path):
                 fr.remove(el)
 
 
-DEFAULT_TEMPLATE = ("/Applications/Ableton Live 12 Suite.app/Contents/App-Resources/"
-                    "Builtin/Templates/DefaultLiveSet.als")
+DEFAULT_TEMPLATE = next(
+    (p for p in (f"/Applications/Ableton Live 12 {ed}.app/Contents/App-Resources/"
+                 "Builtin/Templates/DefaultLiveSet.als" for ed in ("Suite", "Standard", "Intro"))
+     if os.path.exists(p)),
+    "/Applications/Ableton Live 12 Suite.app/Contents/App-Resources/Builtin/Templates/DefaultLiveSet.als")
 
 
 def prepare_project(project_dir, record_path, template=None):
@@ -428,6 +431,10 @@ def prepare_project(project_dir, record_path, template=None):
     project_dir = os.path.abspath(os.path.expanduser(project_dir))
     samples = os.path.join(project_dir, "Samples", "Imported")
     os.makedirs(samples, exist_ok=True)
+    # Live bir klasoru ancak icinde "Ableton Project Info" varsa proje sayar.
+    # Olculdu 2026-11-03: bu klasor yokken ilk kayitta Save As acildi ve Live
+    # seti "<proje>/<proje>/" diye ic ice yeni bir projeye yazdi.
+    os.makedirs(os.path.join(project_dir, "Ableton Project Info"), exist_ok=True)
 
     source = os.path.abspath(os.path.expanduser(template or DEFAULT_TEMPLATE))
     if not os.path.exists(source):
@@ -721,6 +728,18 @@ def build(template, record_name, blocks, out_path, block_bars=32, start_bar=0,
         tempo = float(project_bpm)
         if tempo_el is not None:
             tempo_el.set("Value", f"{tempo}")
+        # Sablonda Tempo'nun otomasyon zarfi varsa Live Manual'i degil zarfi
+        # calar. Olculdu 2026-11-03: tezgah_sablon.als'te tek noktali zarf 90
+        # BPM tasiyordu; Manual 126,4 yazilan Cemalim seti Live'da 90'da acildi
+        # ve butun clip'ler %71 hizda calisti. Zarfin noktalari da yazilir.
+        tempo_node = root.find(".//Tempo")
+        target = tempo_node.find("AutomationTarget") if tempo_node is not None else None
+        if target is not None:
+            for env in root.iter("AutomationEnvelope"):
+                pointee = env.find("EnvelopeTarget/PointeeId")
+                if pointee is not None and pointee.get("Value") == target.get("Id"):
+                    for event in env.iter("FloatEvent"):
+                        event.set("Value", f"{tempo}")
 
     id_cursor = global_max_id(root)
     next_loc_id = max_id(root, "Locator") + 1
@@ -836,6 +855,13 @@ def build(template, record_name, blocks, out_path, block_bars=32, start_bar=0,
             cursor = block_start
             for chop in chops:
                 length_beats = (chop["bitis_s"] - chop["baslangic_s"]) * tempo / 60.0
+                # Saniyeler ms'ye yuvarlandigi icin izgaraya oturan bolge 8,0011
+                # vurus cikiyordu; Live 2026-11-03'te 26 clip'i "partly overlapped"
+                # diye kirpti. 1/64 vurusa ~1 ms'den yakinsa izgaraya oturt
+                # (kirinti'nin bilincli 0,059'u 0,0625'ten 3,5 ms uzak, dokunulmaz).
+                snapped = round(length_beats * 64) / 64
+                if snapped > 0 and abs(snapped - length_beats) < 0.002:
+                    length_beats = snapped
                 # Tekrar: AYNI kaynak bolgesi sabit araliklarla birden cok kez
                 # yazilir. Olculdu 2026-09-03 (Tovbe, 11 surum): ORIENT kanalinda
                 # 67 clip'in hepsi other.wav'in TEK bir yerinden (450,13. vurus)

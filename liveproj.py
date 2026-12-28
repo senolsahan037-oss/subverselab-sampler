@@ -23,7 +23,10 @@ import subprocess
 import sys
 import time
 
-APP = "Ableton Live 12 Suite"
+# Edition is whatever is installed (Suite was replaced by Standard by Nov 2026).
+APP = next((name for name in ("Ableton Live 12 Suite", "Ableton Live 12 Standard",
+                              "Ableton Live 12 Intro")
+            if os.path.isdir(f"/Applications/{name}.app")), "Ableton Live 12 Suite")
 NOISE = re.compile(r"MixConsoleLive2|RemoteScriptMessage|_Framework|MemoryUsage")
 CRASH_DIR = os.path.expanduser("~/Library/Logs/DiagnosticReports")
 
@@ -162,13 +165,26 @@ def cmd_open(args):
     lp = log_path()
     offset = os.path.getsize(lp) if lp else 0
     subprocess.run(["open", "-a", APP, target], check=True)
-    print(f"aciliyor: {os.path.basename(target)}  ({args.wait} sn bekleniyor)")
-    time.sleep(args.wait)
-
+    # Soguk baslangicta Live ~2 dk surebiliyor ve surum guncellendiyse YENI bir
+    # gunluk klasoru acar (olculdu 2026-11-03: 12.4.7 -> 12.4.16). O yuzden
+    # bekleme suresi boyunca gunluk yeniden cozulur, belge gorunene kadar yoklanir.
+    wait = args.wait if pids else max(args.wait, 180)
+    print(f"aciliyor: {os.path.basename(target)}  (en fazla {wait} sn bekleniyor)")
     delta = ""
-    if lp:
-        with open(lp, "rb") as fh:
-            fh.seek(offset)
+    deadline = time.time() + wait
+    while True:
+        now_lp = log_path()
+        if now_lp:
+            with open(now_lp, "rb") as fh:
+                fh.seek(offset if now_lp == lp else 0)
+                delta = fh.read().decode("utf-8", "ignore")
+        if f'Loading document "{target}"' in delta or time.time() >= deadline:
+            break
+        time.sleep(3)
+    time.sleep(3)  # Loading'den sonra onarim/yukleme satirlari gelir
+    if now_lp:
+        with open(now_lp, "rb") as fh:
+            fh.seek(offset if now_lp == lp else 0)
             delta = fh.read().decode("utf-8", "ignore")
     rep = load_report(target, text=delta)
     title = window_title()
